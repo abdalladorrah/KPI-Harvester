@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "KPI Harvester (V19.0 - TikTok)",
+  "version": "19.0",
+  "description": "يجمع مؤشرات الأداء ويرسلها إلى Google Sheets.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "identity"
+  ],
+  "action": {
+    "default_title": "KPI Harvester",
+    "default_popup": "popup/popup.html",
+    "default_icon": "icon.png"
+  },
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
+  "host_permissions": [
+    "*://s.salla.sa/orders*",
+    "*://business.facebook.com/adsmanager/*",
+    "*://adsmanager.facebook.com/adsmanager/*",
+    "*://ads.snapchat.com/*",
+    "*://ads.google.com/*",
+    "*://ads.tiktok.com/*" 
+  ],
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "oauth2": {
+    "client_id": "226903815426-sgdim4tu9stcqr72o4bolpukd6k9pqid.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/spreadsheets"
+    ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "scrapers/salla-scraper.js",
+        "scrapers/meta-scraper.js",
+        "scrapers/snapchat-scraper.js",
+        "scrapers/tiktok-scraper.js",
+        "scrapers/google-scraper.js", 
+        "popup/background.jpg"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
+

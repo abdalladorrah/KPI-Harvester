@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>KPI Harvester</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="overlay"></div>
+
+    <div class="container">
+        <div class="header">
+            <h3>KPI Harvester</h3>
+            <span class="version">V16.0</span>
+        </div>
+
+        <button id="authButton" class="btn btn-secondary" hidden>
+            <span class="btn-icon">🔑</span> ربط حساب جوجل (مطلوب)
+        </button>
+
+        <div id="platform-info" class="info-box">
+            جاري فحص المصادقة...
+        </div>
+        
+        <div id="salla-date-container" class="salla-controls" hidden>
+            <label for="salla-dates">اختر التاريخ:</label>
+            <select id="salla-dates" class="modern-select"></select>
+        </div>
+
+        <button id="runButton" class="btn btn-primary" disabled>
+            <span class="btn-icon">▶</span> ابدأ جمع البيانات
+        </button>
+        
+        <div id="status-container">
+            <div id="status-text">جاهز...</div>
+            <pre id="data-display"></pre>
+        </div>
+        
+    </div>
+    
+    <script src="popup.js"></script>
+</body>
+</html>

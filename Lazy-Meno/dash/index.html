@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Marketing Dashboard — Live CSV</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- libraries -->
+  <script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Marketing Dashboard — Live CSV</h1>
+        <div class="note">اختر ملف CSV لمراقبته. يدعم التشغيل الحي في Chrome/Edge (File System Access API) — أو استخدم رفع يدوي.</div>
+      </div>
+      <div class="controls">
+        <button id="pickFile" class="btn">Connect &amp; Watch CSV (Chrome/Edge)</button>
+        <input id="fileInput" type="file" accept=".csv" />
+        <button id="stopWatch" class="btn btn-danger" style="display:none">Stop Watching</button>
+        <div id="watchStatus" class="status">Status: using embedded CSV</div>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="card kpi"><div style="color:var(--muted)">Total Spend</div><div id="kpiSpend" class="value">-</div></div>
+      <div class="card kpi"><div style="color:var(--muted)">Total Impressions</div><div id="kpiImpr" class="value">-</div></div>
+      <div class="card kpi"><div style="color:var(--muted)">Total Purchases</div><div id="kpiPurch" class="value">-</div></div>
+      <div class="card kpi"><div style="color:var(--muted)">Total Purchase Value</div><div id="kpiValue" class="value">-</div></div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h4>Spend Over Time</h4>
+        <canvas id="tsChart"></canvas>
+        <div id="tsMsg" class="note"></div>
+      </div>
+      <div class="card">
+        <h4>Impressions by Platform</h4>
+        <canvas id="barChart"></canvas>
+        <div id="barMsg" class="note"></div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom:12px">
+      <h4>Platform Breakdown</h4>
+      <div style="overflow:auto">
+        <table id="platformTable">
+          <thead>
+            <tr><th>Platform</th><th>Spend</th><th>Impr.</th><th>CTR</th><th>CPC</th><th>CPM</th><th>ROAS</th><th>Purchase Rate</th><th>ATC Rate</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+<script>
+/*
+  EMBEDDED_CSV: ضع هنا نص CSV صغير إذا تريد تحميل بيانات افتراضية عند فتح الصفحة.
+  مثال رأس CSV (يجب أن تتطابق رؤوس الأعمدة مع ملفك): 
+  Date,Platform,Amount Spent,Impressions,Reach,Link Clicks,Landing View,Add to Carts,Initial Checkpoint,Purchases,Purchase Value,Frequency
+*/
+const EMBEDDED_CSV = `Date,Platform,Amount Spent,Impressions,Reach,Link Clicks,Landing View,Add to Carts,Initial Checkpoint,Purchases,Purchase Value,Frequency
+2025-11-01,meta,750.91,19298,13613,194,124,26,46,4,1851.4,1.42
+2025-11-02,meta,1179.21,33250,21936,418,226,51,42,6,1843.9,1.52`;
+
+/* ---------- utilities ---------- */
+function parseCsv(text){
+  return new Promise((res)=>{
+    Papa.parse(text, {header:true,skipEmptyLines:true, dynamicTyping:false, complete: (p)=>res(p.data)});
+  });
+}
+function toNum(v){ if(v===null||v===undefined||v==='') return 0; return Number(String(v).replace(/,/g,'')) || 0; }
+
+/* robust date parsing: handles ISO, d/m/yyyy, numeric timestamps (ns/us/ms) and Excel serials */
+function parseDateFlexible(v){
+  if(v===null||v===undefined||v==='') return null;
+  const s = String(v).trim();
+  const t = Date.parse(s);
+  if(!isNaN(t)) return new Date(t);
+  const parts = s.match(/(\d{1,4})[\-\/\.](\d{1,2})[\-\/\.](\d{1,4})/);
+  if(parts){
+    if(parts[1].length===4){
+      const y=Number(parts[1]), m=Number(parts[2])-1, d=Number(parts[3]);
+      const dt = new Date(y,m,d);
+      if(!isNaN(dt)) return dt;
+    } else {
+      const d=Number(parts[1]), m=Number(parts[2])-1, y=Number(parts[3]);
+      const dt = new Date(y,m,d);
+      if(!isNaN(dt)) return dt;
+    }
+  }
+  if(/^[0-9]+(\.[0-9]+)?$/.test(s)){
+    const num = Number(s);
+    if(num > 1e12){
+      let ms = num;
+      if(num > 1e17) ms = Math.round(num / 1e6);
+      else if(num > 1e12 && num < 1e15) ms = Math.round(num / 1000);
+      const dt = new Date(ms);
+      if(!isNaN(dt)) return dt;
+    }
+    if(num > 59 && num < 2958465){
+      const excelEpoch = new Date(Date.UTC(1899,11,30));
+      const dt = new Date(excelEpoch.getTime() + Math.round(num)*24*60*60*1000);
+      if(!isNaN(dt)) return dt;
+    }
+    const dt2 = new Date(num);
+    if(!isNaN(dt2)) return dt2;
+  }
+  return null;
+}
+
+/* normalize row dates, create mapping iso->displayString (preserve original strings) */
+function normalizeRowDates(rows){
+  const map = {};
+  rows.forEach(r=>{
+    r._originalDate = (r.Date===undefined||r.Date===null)? '' : String(r.Date);
+    const d = parseDateFlexible(r.Date);
+    if(d){
+      r._date_iso = d.toISOString().slice(0,10);
+      if(!map[r._date_iso]) map[r._date_iso] = r._originalDate;
+    } else {
+      r._date_iso = null;
+    }
+  });
+  return map;
+}
+
+/* aggregate for KPIs, timeseries and platform breakdown */
+function aggregate(rows, platformFilter, dateFrom, dateTo){
+  const filtered = rows.filter(r=>{
+    if(platformFilter && platformFilter!=='All' && r.Platform!==platformFilter) return false;
+    if(dateFrom){
+      const d = parseDateFlexible(r._originalDate || r.Date);
+      if(d===null) return false;
+      if(d.getTime() < new Date(dateFrom).getTime()) return false;
+    }
+    if(dateTo){
+      const d = parseDateFlexible(r._originalDate || r.Date);
+      if(d===null) return false;
+      if(d.getTime() > new Date(dateTo).getTime()) return false;
+    }
+    return true;
+  });
+
+  const totalSpend = filtered.reduce((s,r)=>s+toNum(r['Amount Spent']),0);
+  const totalImpr = filtered.reduce((s,r)=>s+toNum(r['Impressions']),0);
+  const totalPurch = filtered.reduce((s,r)=>s+toNum(r['Purchases']),0);
+  const totalValue = filtered.reduce((s,r)=>s+toNum(r['Purchase Value']),0);
+
+  const byDate = {};
+  filtered.forEach(r=>{
+    const key = r._date_iso || 'Unknown';
+    if(!byDate[key]) byDate[key] = {AmountSpent:0, Purchases:0, Impressions:0};
+    byDate[key].AmountSpent += toNum(r['Amount Spent']);
+    byDate[key].Purchases += toNum(r['Purchases']);
+    byDate[key].Impressions += toNum(r['Impressions']);
+  });
+
+  const timeseries = Object.keys(byDate).sort().map(k=>({Date:k, ...byDate[k]}));
+  const validDates = timeseries.filter(x=>x.Date !== 'Unknown');
+  const finalTimeseries = validDates.length ? validDates : (timeseries.length ? [timeseries[0]] : []);
+
+  const byPlatform = {};
+  filtered.forEach(r=>{
+    const p = r.Platform || 'unknown';
+    if(!byPlatform[p]) byPlatform[p] = {Platform:p, AmountSpent:0, Impressions:0, LinkClicks:0, LandingView:0, AddToCarts:0, Purchases:0, PurchaseValue:0, FrequencySum:0, Count:0};
+    byPlatform[p].AmountSpent += toNum(r['Amount Spent']);
+    byPlatform[p].Impressions += toNum(r['Impressions']);
+    byPlatform[p].LinkClicks += toNum(r['Link Clicks']);
+    byPlatform[p].LandingView += toNum(r['Landing View']);
+    byPlatform[p].AddToCarts += toNum(r['Add to Carts']);
+    byPlatform[p].Purchases += toNum(r['Purchases']);
+    byPlatform[p].PurchaseValue += toNum(r['Purchase Value']);
+    byPlatform[p].FrequencySum += toNum(r['Frequency']);
+    byPlatform[p].Count += 1;
+  });
+
+  const platformArr = Object.values(byPlatform).map(m=>({
+    ...m,
+    CTR: m.Impressions ? (m.LinkClicks / m.Impressions) : 0,
+    CPC: m.LinkClicks ? (m.AmountSpent / m.LinkClicks) : 0,
+    CPM: m.Impressions ? (m.AmountSpent / m.Impressions) * 1000 : 0,
+    ROAS: m.AmountSpent ? (m.PurchaseValue / m.AmountSpent) : 0,
+    PurchaseRate: m.LandingView ? (m.Purchases / m.LandingView) : 0,
+    ATCRate: m.LandingView ? (m.AddToCarts / m.LandingView) : 0,
+    AvgFrequency: m.Count ? (m.FrequencySum / m.Count) : 0,
+  }));
+
+  return {totalSpend, totalImpr, totalPurch, totalValue, timeseries: finalTimeseries, platformArr, filtered};
+}
+
+/* ---------- Chart & render ---------- */
+let chartTS = null, chartBar = null;
+let isoToDisplay = {};
+
+function render(result){
+  document.getElementById('kpiSpend').textContent = result.totalSpend.toFixed(2);
+  document.getElementById('kpiImpr').textContent = result.totalImpr;
+  document.getElementById('kpiPurch').textContent = result.totalPurch;
+  document.getElementById('kpiValue').textContent = result.totalValue.toFixed(2);
+
+  const labels = result.timeseries.map(d=> isoToDisplay[d.Date] || d.Date || 'Unknown' );
+  const spendData = result.timeseries.map(d=>d.AmountSpent);
+
+  if(chartTS) chartTS.destroy();
+  const ctx = document.getElementById('tsChart').getContext('2d');
+  const datasets = [];
+  if(spendData.length) datasets.push({label:'Amount Spent', data:spendData, borderColor:'rgb(88,100,255)', tension:0.2, fill:false});
+  if(datasets.length===0){
+    document.getElementById('tsMsg').textContent = 'لا توجد بيانات زمنية لتعرض.';
+    ctx.clearRect(0,0,ctx.canvas.width, ctx.canvas.height);
+  } else {
+    document.getElementById('tsMsg').textContent = '';
+    chartTS = new Chart(ctx, {type:'line', data:{labels, datasets}, options:{responsive:true, maintainAspectRatio:false, scales:{y:{beginAtZero:true}}}});
+  }
+
+  const platLabels = result.platformArr.map(p=>p.Platform);
+  const imprs = result.platformArr.map(p=>p.Impressions);
+  const spends = result.platformArr.map(p=>p.AmountSpent);
+  if(chartBar) chartBar.destroy();
+  const ctx2 = document.getElementById('barChart').getContext('2d');
+  if(platLabels.length===0){
+    document.getElementById('barMsg').textContent = 'لا توجد بيانات للمنصات لعرضها.';
+    ctx2.clearRect(0,0,ctx2.canvas.width, ctx2.canvas.height);
+  } else {
+    document.getElementById('barMsg').textContent = '';
+    chartBar = new Chart(ctx2, {type:'bar', data:{labels:platLabels, datasets:[{label:'Impressions', data:imprs, backgroundColor:'rgba(54,162,235,0.6)'},{label:'Amount Spent', data:spends, backgroundColor:'rgba(255,99,132,0.6)'}]}, options:{responsive:true, maintainAspectRatio:false, scales:{y:{beginAtZero:true}}}});
+  }
+
+  const tbody = document.querySelector('#platformTable tbody');
+  tbody.innerHTML = '';
+  result.platformArr.forEach(p=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${p.Platform}</td><td>${p.AmountSpent.toFixed(2)}</td><td>${p.Impressions}</td><td>${(p.CTR*100).toFixed(2)}%</td><td>${p.CPC.toFixed(2)}</td><td>${p.CPM.toFixed(2)}</td><td>${p.ROAS.toFixed(2)}</td><td>${(p.PurchaseRate*100).toFixed(2)}%</td><td>${(p.ATCRate*100).toFixed(2)}%</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ---------- load & UI wiring ---------- */
+async function loadAndRenderFromText(text){
+  const rows = await parseCsv(text);
+  isoToDisplay = normalizeRowDates(rows);
+  rows.forEach(r=>{ if(r.Platform) r.Platform = String(r.Platform).toLowerCase(); });
+  window._rows = rows;
+  const res = aggregate(rows, 'All', '', '');
+  render(res);
+}
+
+/* ---------- Live watch (File System Access API) ---------- */
+let currentHandle = null;
+let watchTimer = null;
+let lastModified = 0;
+const POLL_INTERVAL_MS = 3000;
+
+async function startWatchingWithHandle(handle){
+  if(!handle) return;
+  currentHandle = handle;
+  document.getElementById('watchStatus').textContent = 'Watching: ' + (handle.name || 'file');
+  document.getElementById('stopWatch').style.display = 'inline-block';
+  const file = await handle.getFile();
+  lastModified = file.lastModified || 0;
+  const text = await file.text();
+  await loadAndRenderFromText(text);
+  if(watchTimer) clearInterval(watchTimer);
+  watchTimer = setInterval(async ()=>{
+    try{
+      const f = await handle.getFile();
+      if((f.lastModified || 0) !== lastModified){
+        lastModified = f.lastModified || 0;
+        const txt = await f.text();
+        await loadAndRenderFromText(txt);
+        // small visual flash: update watchStatus with time
+        document.getElementById('watchStatus').textContent = 'Watching: ' + (handle.name || 'file') + ' — last synced: ' + (new Date()).toLocaleTimeString();
+      }
+    }catch(err){
+      console.error('watch error', err);
+      document.getElementById('watchStatus').textContent = 'Watch error: ' + (err.message || err);
+      stopWatching();
+    }
+  }, POLL_INTERVAL_MS);
+}
+
+function stopWatching(){
+  if(watchTimer) { clearInterval(watchTimer); watchTimer = null; }
+  currentHandle = null;
+  document.getElementById('watchStatus').textContent = 'Status: not watching';
+  document.getElementById('stopWatch').style.display = 'none';
+}
+
+/* UI wiring */
+document.getElementById('fileInput').addEventListener('change', async (e)=>{
+  const f = e.target.files?.[0];
+  if(!f) return;
+  const txt = await f.text();
+  await loadAndRenderFromText(txt);
+  document.getElementById('watchStatus').textContent = 'Loaded local file (manual upload)';
+});
+
+document.getElementById('pickFile').addEventListener('click', async ()=>{
+  if(!window.showOpenFilePicker){
+    alert('متصفحك لا يدعم File System Access API. استخدم رفع الملف يدوياً.');
+    return;
+  }
+  try{
+    const [handle] = await window.showOpenFilePicker({types:[{description:'CSV',accept:{'text/csv':['.csv','.txt']}}]});
+    const perm = await handle.requestPermission({mode:'read'});
+    if(perm === 'granted' || perm === 'prompt'){
+      await startWatchingWithHandle(handle);
+    } else {
+      alert('Permission denied to read file.');
+    }
+  }catch(err){
+    console.error(err);
+    document.getElementById('watchStatus').textContent = 'Pick cancelled or error';
+  }
+});
+
+document.getElementById('stopWatch').addEventListener('click', ()=>{
+  stopWatching();
+});
+
+/* initial load from embedded CSV (if any) */
+loadAndRenderFromText(EMBEDDED_CSV);
+</script>
+</body>
+</html>

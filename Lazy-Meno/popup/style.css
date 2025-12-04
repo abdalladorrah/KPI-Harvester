@@ -1,0 +1,164 @@
+/* ================================
+   STYLE.CSS (V16.0 - Modern Dark)
+   ================================ */
+
+body {
+    font-family: 'Cairo', sans-serif;
+    width: 350px;
+    padding: 0;
+    margin: 0;
+    color: #f0f0f0;
+    background-image: url('background.jpg'); /* صورة الخلفية */
+    background-size: cover;
+    background-position: center;
+    position: relative;
+    overflow: hidden;
+}
+
+/* الغلاف المظلم فوق الخلفية */
+.overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(10, 20, 30, 0.85); /* طبقة مظلمة */
+    backdrop-filter: blur(5px); /* تأثير بلور للخلفية */
+    z-index: 1;
+}
+
+.container {
+    position: relative;
+    z-index: 2;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 10px;
+}
+
+.header h3 {
+    margin: 0;
+    font-size: 20px;
+    color: #ffffff;
+}
+
+.version {
+    font-size: 10px;
+    font-weight: 600;
+    background-color: rgba(0, 123, 255, 0.2);
+    color: #00aaff;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.btn {
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+    font-family: 'Cairo', sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.2s ease;
+}
+
+.btn-primary {
+    background: linear-gradient(90deg, #007bff, #0056b3);
+    color: white;
+    border: 1px solid #007bff;
+}
+.btn-primary:hover:not(:disabled) {
+    background: linear-gradient(90deg, #0069d9, #004085);
+    box-shadow: 0 0 15px rgba(0, 123, 255, 0.5);
+}
+
+.btn-secondary {
+    background: linear-gradient(90deg, #6c757d, #5a6268);
+    color: white;
+    border: 1px solid #6c757d;
+}
+.btn-secondary:hover:not(:disabled) {
+    background: linear-gradient(90deg, #5a6268, #4e555b);
+}
+
+.btn:disabled {
+    background: #444;
+    color: #888;
+    cursor: not-allowed;
+    border: 1px solid #555;
+}
+
+.info-box {
+    background-color: rgba(0, 0, 0, 0.3);
+    padding: 12px;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+#status-container {
+    background-color: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 10px;
+}
+
+#status-text {
+    font-size: 13px;
+    text-align: center;
+    font-weight: 600;
+    color: #00aaff; /* لون الحالة */
+}
+
+/* مربع عرض البيانات */
+#data-display {
+    background-color: rgba(0, 0, 0, 0.7);
+    border-radius: 6px;
+    padding: 10px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    color: #00ff88; /* لون بيانات النجاح */
+    text-align: left;
+    direction: ltr;
+    max-height: 150px;
+    overflow-y: auto;
+    margin-top: 10px;
+    white-space: pre-wrap; /* يسمح بالتفاف السطور */
+    display: none; /* يظهر فقط عند وجود بيانات */
+}
+
+/* عناصر تحكم سلة */
+.salla-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.salla-controls label {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.modern-select {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background-color: #2a3b4c;
+    color: #f0f0f0;
+    font-family: 'Cairo', sans-serif;
+    font-size: 14px;
+}
